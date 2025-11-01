@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>박자겜</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Nanum+Gothic:wght@700&display=swap');
+
+body {
+  margin:0;
+  overflow:hidden;
+  background:white;
+  font-family:'Nanum Gothic', 'Arial Rounded MT Bold', sans-serif;
+}
+
+#game {
+  position:relative;
+  width:100vw;
+  height:100vh;
+}
+
+.note {
+  position:absolute;
+  font-size:100px;
+  font-weight:bold;
+  color:black;
+  text-align:center;
+  text-shadow: 3px 3px 0 white, -3px -3px 0 white, 3px -3px 0 white, -3px 3px 0 white;
+  transition: transform 0.12s ease, color 0.1s ease;
+}
+
+#hitHint {
+  position:absolute;
+  top:70%;
+  left:50%;
+  transform:translateX(-50%);
+  font-size:60px;
+  font-weight:bold;
+  color:red;
+  display:none;
+}
+
+#scoreDisplay {
+  position:absolute;
+  top:10px;
+  left:10px;
+  font-size:30px;
+  font-weight:bold;
+}
+
+#livesDisplay {
+  position:absolute;
+  top:10px;
+  right:10px;
+  font-size:30px;
+  font-weight:bold;
+}
+
+#startBtn {
+  position:absolute;
+  top:50%;
+  left:50%;
+  transform:translate(-50%,-50%);
+  font-size:50px;
+  cursor:pointer;
+  color:black;
+  background:white;
+  border:2px solid black;
+  padding:10px 30px;
+}
+
+#bottomLetters {
+  position:absolute;
+  bottom:130px;
+  width:100%;
+  text-align:center;
+  font-size:100px;
+  font-weight:bold;
+  color:black;
+  text-shadow: 3px 3px 0 white, -3px -3px 0 white, 3px -3px 0 white, -3px 3px 0 white;
+}
+
+.bottom-letter {
+  display:inline-block;
+  width:20vw;
+}
+</style>
+</head>
+<body>
+<div id="game">
+  <div id="scoreDisplay">점수: 0</div>
+  <div id="livesDisplay">목숨: 3</div>
+  <div id="hitHint">누르세요!</div>
+  <div id="startBtn">시작</div>
+  <div id="bottomLetters">
+    <span class="bottom-letter">재</span>
+    <span class="bottom-letter">밌</span>
+    <span class="bottom-letter">는</span>
+    <span class="bottom-letter">겜</span>
+  </div>
+</div>
+
+<!-- 효과음: 코인 소리 -->
+<audio id="hitSound" src="https://www.soundjay.com/button/sounds/button-16.mp3"></audio>
+
+<script>
+const letters = ['재','밌','는','겜'];
+const keys = ['z','x','c','v'];
+const game = document.getElementById('game');
+const hitHint = document.getElementById('hitHint');
+const scoreDisplay = document.getElementById('scoreDisplay');
+const livesDisplay = document.getElementById('livesDisplay');
+const startBtn = document.getElementById('startBtn');
+const hitSound = document.getElementById('hitSound');
+const bottomLetters = document.querySelectorAll('.bottom-letter');
+
+let notes = [];
+let score = 0;
+let lives = 3;
+let speed = 2;
+let gameStarted = false;
+let hintTimer = null;
+
+hitSound.volume = 0.3; // 효과음 볼륨
+
+function spawnNote() {
+  let lane = Math.floor(Math.random() * 4);
+  let note = document.createElement('div');
+  note.className = 'note';
+  note.textContent = letters[lane];
+  const bottomRect = bottomLetters[lane].getBoundingClientRect();
+  note.style.left = bottomRect.left + "px";
+  note.style.top = '-120px';
+  note.style.width = bottomRect.width + "px";
+  note.style.textAlign = 'center';
+  note.lane = lane;
+  note.hit = false;
+  note.isHittable = false;
+  game.appendChild(note);
+  notes.push(note);
+}
+
+function updateNotes() {
+  const hitLetterY = bottomLetters[0].getBoundingClientRect().top;
+  for(let i=0;i<notes.length;i++){
+    let note = notes[i];
+    let y = parseFloat(note.style.top);
+    y += speed;
+    note.style.top = y + 'px';
+
+    const hitWindow = 50;
+    if(!note.hit && y + 50 >= hitLetterY && y <= hitLetterY + hitWindow){
+      note.isHittable = true;
+      hitHint.style.display='block';
+      clearTimeout(hintTimer);
+      hintTimer = setTimeout(()=>{hitHint.style.display='none';},1500);
+    } else {
+      note.isHittable = false;
+    }
+
+    if(y > hitLetterY + 50 && !note.hit){
+      lives--;
+      livesDisplay.textContent='목숨: '+lives;
+      game.removeChild(note);
+      notes.splice(i,1);
+      i--;
+      if(lives<=0){
+        alert('게임 오버! 점수: '+score);
+        location.reload();
+        return;
+      }
+    }
+
+    if(y > window.innerHeight){
+      game.removeChild(note);
+      notes.splice(i,1);
+      i--;
+    }
+  }
+
+  // 다음 글자 조건: 마지막 노트가 거의 내려오면 등장
+  if(notes.length===0 || (parseFloat(notes[notes.length-1].style.top) >= 400)){
+    spawnNote();
+  }
+}
+
+document.addEventListener('keydown', (e)=>{
+  notes.forEach(note=>{
+    if(note.isHittable && !note.hit && e.key.toLowerCase()===keys[note.lane]){
+      note.hit=true;
+      score+=100;
+      scoreDisplay.textContent='점수: '+score;
+      note.style.transition='transform 0.12s ease, color 0.1s ease';
+      note.style.transform='scale(2)';
+      note.style.color='orange';
+      setTimeout(()=>{
+        note.style.transform='scale(1)';
+        note.style.color='black';
+      },120);
+      hitSound.currentTime=0;
+      hitSound.play().catch(e=>console.log("효과음 재생 실패",e));
+      speed = 2 + Math.min(Math.floor(score/100)/5, 5);
+    }
+  });
+});
+
+function gameLoop(){
+  if(!gameStarted) return;
+  updateNotes();
+  requestAnimationFrame(gameLoop);
+}
+
+startBtn.addEventListener('click', ()=>{
+  startBtn.style.display='none';
+  gameStarted=true;
+  spawnNote();
+  gameLoop();
+});
+</script>
+</body>
+</html>
